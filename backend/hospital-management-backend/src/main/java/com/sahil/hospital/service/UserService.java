@@ -29,7 +29,10 @@ public class UserService {
             throw new BadRequestException("User already exists with email: " + request.getEmail());
         }
 
-        Role assignedRole = request.getRole() != null ? request.getRole() : Role.PATIENT;
+        // Security: Public self-registration must unconditionally assign Role.PATIENT.
+        // Any client-supplied role is ignored to prevent privilege escalation.
+        // Privileged accounts (ADMIN, DOCTOR, RECEPTIONIST) must be provisioned via authorized workflows.
+        Role assignedRole = Role.PATIENT;
 
         User user = User.builder()
             .firstName(request.getFirstName())

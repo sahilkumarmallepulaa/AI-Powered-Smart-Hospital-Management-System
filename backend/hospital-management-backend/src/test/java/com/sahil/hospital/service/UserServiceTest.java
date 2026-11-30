@@ -200,4 +200,144 @@ class UserServiceTest {
         assertThrows(ResourceNotFoundException.class, () -> userService.getCurrentUserProfile());
         org.springframework.security.core.context.SecurityContextHolder.clearContext();
     }
+
+    @Test
+    @DisplayName("8. Registration without role must always assign Role.PATIENT")
+    void testRegisterUserWithoutRoleAssignsPatientRole() {
+        RegisterRequest req = RegisterRequest.builder()
+            .firstName("Alice")
+            .lastName("Wonder")
+            .email("alice.no.role@example.com")
+            .password("secret123")
+            .phone("1122334455")
+            .role(null)
+            .build();
+
+        User mockSaved = User.builder()
+            .id(20L)
+            .firstName("Alice")
+            .lastName("Wonder")
+            .email("alice.no.role@example.com")
+            .role(Role.PATIENT)
+            .enabled(true)
+            .build();
+
+        when(userRepository.existsByEmail("alice.no.role@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("secret123")).thenReturn("encoded_hash");
+        when(userRepository.save(any(User.class))).thenReturn(mockSaved);
+
+        UserResponse response = userService.registerUser(req);
+
+        ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(userCaptor.capture());
+        User capturedUser = userCaptor.getValue();
+
+        assertEquals(Role.PATIENT, capturedUser.getRole());
+        assertEquals(Role.PATIENT, response.getRole());
+    }
+
+    @Test
+    @DisplayName("9. Registration with role ADMIN must still assign Role.PATIENT (Privilege Escalation Prevention)")
+    void testRegisterUserWithAdminRoleStillAssignsPatientRole() {
+        RegisterRequest req = RegisterRequest.builder()
+            .firstName("Eve")
+            .lastName("Attacker")
+            .email("eve.admin.attempt@example.com")
+            .password("secret123")
+            .phone("1122334455")
+            .role(Role.ADMIN)
+            .build();
+
+        User mockSaved = User.builder()
+            .id(21L)
+            .firstName("Eve")
+            .lastName("Attacker")
+            .email("eve.admin.attempt@example.com")
+            .role(Role.PATIENT)
+            .enabled(true)
+            .build();
+
+        when(userRepository.existsByEmail("eve.admin.attempt@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("secret123")).thenReturn("encoded_hash");
+        when(userRepository.save(any(User.class))).thenReturn(mockSaved);
+
+        UserResponse response = userService.registerUser(req);
+
+        ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(userCaptor.capture());
+        User capturedUser = userCaptor.getValue();
+
+        assertEquals(Role.PATIENT, capturedUser.getRole(), "Captured entity must be assigned Role.PATIENT");
+        assertEquals(Role.PATIENT, response.getRole(), "UserResponse must return Role.PATIENT");
+    }
+
+    @Test
+    @DisplayName("10. Registration with role DOCTOR must still assign Role.PATIENT (Privilege Escalation Prevention)")
+    void testRegisterUserWithDoctorRoleStillAssignsPatientRole() {
+        RegisterRequest req = RegisterRequest.builder()
+            .firstName("Bob")
+            .lastName("DoctorAttempt")
+            .email("bob.doctor.attempt@example.com")
+            .password("secret123")
+            .phone("1122334455")
+            .role(Role.DOCTOR)
+            .build();
+
+        User mockSaved = User.builder()
+            .id(22L)
+            .firstName("Bob")
+            .lastName("DoctorAttempt")
+            .email("bob.doctor.attempt@example.com")
+            .role(Role.PATIENT)
+            .enabled(true)
+            .build();
+
+        when(userRepository.existsByEmail("bob.doctor.attempt@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("secret123")).thenReturn("encoded_hash");
+        when(userRepository.save(any(User.class))).thenReturn(mockSaved);
+
+        UserResponse response = userService.registerUser(req);
+
+        ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(userCaptor.capture());
+        User capturedUser = userCaptor.getValue();
+
+        assertEquals(Role.PATIENT, capturedUser.getRole(), "Captured entity must be assigned Role.PATIENT");
+        assertEquals(Role.PATIENT, response.getRole(), "UserResponse must return Role.PATIENT");
+    }
+
+    @Test
+    @DisplayName("11. Registration with role RECEPTIONIST must still assign Role.PATIENT (Privilege Escalation Prevention)")
+    void testRegisterUserWithReceptionistRoleStillAssignsPatientRole() {
+        RegisterRequest req = RegisterRequest.builder()
+            .firstName("Charlie")
+            .lastName("ReceptionistAttempt")
+            .email("charlie.receptionist.attempt@example.com")
+            .password("secret123")
+            .phone("1122334455")
+            .role(Role.RECEPTIONIST)
+            .build();
+
+        User mockSaved = User.builder()
+            .id(23L)
+            .firstName("Charlie")
+            .lastName("ReceptionistAttempt")
+            .email("charlie.receptionist.attempt@example.com")
+            .role(Role.PATIENT)
+            .enabled(true)
+            .build();
+
+        when(userRepository.existsByEmail("charlie.receptionist.attempt@example.com")).thenReturn(false);
+        when(passwordEncoder.encode("secret123")).thenReturn("encoded_hash");
+        when(userRepository.save(any(User.class))).thenReturn(mockSaved);
+
+        UserResponse response = userService.registerUser(req);
+
+        ArgumentCaptor<User> userCaptor = ArgumentCaptor.forClass(User.class);
+        verify(userRepository).save(userCaptor.capture());
+        User capturedUser = userCaptor.getValue();
+
+        assertEquals(Role.PATIENT, capturedUser.getRole(), "Captured entity must be assigned Role.PATIENT");
+        assertEquals(Role.PATIENT, response.getRole(), "UserResponse must return Role.PATIENT");
+    }
 }

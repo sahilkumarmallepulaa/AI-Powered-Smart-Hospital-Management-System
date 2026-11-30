@@ -126,4 +126,39 @@ class AuthControllerTest {
             .andExpect(jsonPath("$.errorCode").value("UNAUTHORIZED"))
             .andExpect(jsonPath("$.message").value("Invalid email or password"));
     }
+
+    @Test
+    @DisplayName("7. AuthController register endpoint returns HTTP 201 Created and accepts payload containing role ADMIN without error")
+    void testRegisterEndpointAcceptsPayloadWithRoleAdmin() throws Exception {
+        com.sahil.hospital.dto.RegisterRequest registerRequest = com.sahil.hospital.dto.RegisterRequest.builder()
+            .firstName("John")
+            .lastName("Doe")
+            .email("john.doe@example.com")
+            .password("password123")
+            .phone("9876543210")
+            .role(Role.ADMIN)
+            .build();
+
+        UserResponse registeredUserResponse = UserResponse.builder()
+            .id(100L)
+            .firstName("John")
+            .lastName("Doe")
+            .email("john.doe@example.com")
+            .phone("9876543210")
+            .role(Role.PATIENT)
+            .enabled(true)
+            .build();
+
+        when(userService.registerUser(any(com.sahil.hospital.dto.RegisterRequest.class))).thenReturn(registeredUserResponse);
+
+        mockMvc.perform(post("/api/auth/register")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(registerRequest)))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.success").value(true))
+            .andExpect(jsonPath("$.message").value("User registered successfully"))
+            .andExpect(jsonPath("$.data.id").value(100L))
+            .andExpect(jsonPath("$.data.email").value("john.doe@example.com"))
+            .andExpect(jsonPath("$.data.role").value("PATIENT"));
+    }
 }
