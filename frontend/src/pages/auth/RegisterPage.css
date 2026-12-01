@@ -1,0 +1,27 @@
+.register-card {
+  width: 100%;
+  max-width: 520px;
+}
+
+.register-row-2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+
+.register-notice {
+  background-color: var(--color-info-bg);
+  border: 1px solid var(--color-info-border);
+  color: var(--color-info);
+  border-radius: var(--radius-sm);
+  padding: var(--space-3);
+  font-size: var(--text-xs);
+  margin-bottom: var(--space-4);
+}
+
+@media (max-width: 540px) {
+  .register-row-2 {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}

@@ -1,2 +1,6 @@
 # Maven build output
 **/target/
+
+# Frontend dependencies & build output
+frontend/node_modules/
+frontend/dist/
