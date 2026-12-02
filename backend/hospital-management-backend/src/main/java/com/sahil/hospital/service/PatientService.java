@@ -1,9 +1,12 @@
 package com.sahil.hospital.service;
 
 import com.sahil.hospital.dto.PatientCreateRequest;
+import com.sahil.hospital.dto.PatientOnboardingRequest;
 import com.sahil.hospital.dto.PatientResponse;
 import com.sahil.hospital.dto.PatientUpdateRequest;
+import com.sahil.hospital.entity.BloodGroup;
 import com.sahil.hospital.entity.Patient;
+import com.sahil.hospital.entity.PatientGender;
 import com.sahil.hospital.entity.Role;
 import com.sahil.hospital.entity.User;
 import com.sahil.hospital.exception.ResourceNotFoundException;
@@ -12,11 +15,14 @@ import com.sahil.hospital.repository.PatientRepository;
 import com.sahil.hospital.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDate;
 
 @Slf4j
 @Service
@@ -33,30 +39,42 @@ public class PatientService {
         User user = userRepository.findById(request.getUserId())
             .orElseThrow(() -> new ResourceNotFoundException("User not found with id: " + request.getUserId()));
 
-        if (patientRepository.existsByUserId(request.getUserId())) {
-            throw new UserAlreadyExistsException("Patient profile already exists for user ID: " + request.getUserId());
-        }
-
         if (user.getRole() == null) {
             user.setRole(Role.PATIENT);
             userRepository.save(user);
         }
 
-        Patient patient = Patient.builder()
-            .user(user)
-            .dateOfBirth(request.getDateOfBirth())
-            .gender(request.getGender())
-            .bloodGroup(request.getBloodGroup())
-            .phoneNumber(request.getPhoneNumber())
-            .address(request.getAddress())
-            .emergencyContactName(request.getEmergencyContactName())
-            .emergencyContactPhone(request.getEmergencyContactPhone())
-            .build();
+        return createPatientForUser(
+            user,
+            request.getDateOfBirth(),
+            request.getGender(),
+            request.getBloodGroup(),
+            request.getPhoneNumber(),
+            request.getAddress(),
+            request.getEmergencyContactName(),
+            request.getEmergencyContactPhone()
+        );
+    }
 
-        Patient savedPatient = patientRepository.save(patient);
-        log.info("Patient profile created successfully with ID: {}", savedPatient.getId());
+    @Transactional
+    public PatientResponse createCurrentPatientProfile(PatientOnboardingRequest request) {
+        User user = getAuthenticatedUser();
+        log.info("Self-onboarding patient profile for user ID: {}", user.getId());
 
-        return mapToPatientResponse(savedPatient);
+        if (user.getRole() != Role.PATIENT) {
+            throw new AccessDeniedException("Only users with PATIENT role can self-onboard a patient profile");
+        }
+
+        return createPatientForUser(
+            user,
+            request.getDateOfBirth(),
+            request.getGender(),
+            request.getBloodGroup(),
+            request.getPhoneNumber(),
+            request.getAddress(),
+            request.getEmergencyContactName(),
+            request.getEmergencyContactPhone()
+        );
     }
 
     @Transactional(readOnly = true)
@@ -68,20 +86,61 @@ public class PatientService {
 
     @Transactional(readOnly = true)
     public PatientResponse getCurrentPatient() {
+        User user = getAuthenticatedUser();
+
+        Patient patient = patientRepository.findByUserId(user.getId())
+            .orElseThrow(() -> new ResourceNotFoundException("Patient profile not found for user ID: " + user.getId()));
+
+        return mapToPatientResponse(patient);
+    }
+
+    private User getAuthenticatedUser() {
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         if (authentication == null || !authentication.isAuthenticated()) {
             throw new ResourceNotFoundException("User is not authenticated");
         }
 
         String identifier = authentication.getName();
-        User user = userRepository.findByEmail(identifier)
+        return userRepository.findByEmail(identifier)
             .orElseGet(() -> userRepository.findByUsername(identifier)
                 .orElseThrow(() -> new ResourceNotFoundException("User not found with identifier: " + identifier)));
+    }
 
-        Patient patient = patientRepository.findByUserId(user.getId())
-            .orElseThrow(() -> new ResourceNotFoundException("Patient profile not found for user ID: " + user.getId()));
+    private PatientResponse createPatientForUser(
+        User user,
+        LocalDate dateOfBirth,
+        PatientGender gender,
+        BloodGroup bloodGroup,
+        String phoneNumber,
+        String address,
+        String emergencyContactName,
+        String emergencyContactPhone
+    ) {
+        if (patientRepository.existsByUserId(user.getId())) {
+            throw new UserAlreadyExistsException("Patient profile already exists for user ID: " + user.getId());
+        }
 
-        return mapToPatientResponse(patient);
+        Patient patient = Patient.builder()
+            .user(user)
+            .dateOfBirth(dateOfBirth)
+            .gender(gender)
+            .bloodGroup(bloodGroup)
+            .phoneNumber(phoneNumber)
+            .address(address)
+            .emergencyContactName(emergencyContactName)
+            .emergencyContactPhone(emergencyContactPhone)
+            .build();
+
+        try {
+            Patient savedPatient = patientRepository.save(patient);
+            // Flush immediately so database-level unique(user_id) violations surface inside this try block as 409 Conflict
+            patientRepository.flush();
+            log.info("Patient profile created successfully with ID: {}", savedPatient.getId());
+            return mapToPatientResponse(savedPatient);
+        } catch (DataIntegrityViolationException ex) {
+            log.warn("Concurrent duplicate patient profile creation blocked for user ID: {}", user.getId());
+            throw new UserAlreadyExistsException("Patient profile already exists for user ID: " + user.getId());
+        }
     }
 
     @Transactional

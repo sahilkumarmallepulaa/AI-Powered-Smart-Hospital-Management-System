@@ -3,11 +3,13 @@ package com.sahil.hospital.controller;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sahil.hospital.config.SecurityConfig;
 import com.sahil.hospital.dto.PatientCreateRequest;
+import com.sahil.hospital.dto.PatientOnboardingRequest;
 import com.sahil.hospital.dto.PatientResponse;
 import com.sahil.hospital.dto.PatientUpdateRequest;
 import com.sahil.hospital.entity.BloodGroup;
 import com.sahil.hospital.entity.PatientGender;
 import com.sahil.hospital.exception.ResourceNotFoundException;
+import com.sahil.hospital.exception.UserAlreadyExistsException;
 import com.sahil.hospital.repository.UserRepository;
 import com.sahil.hospital.security.CustomAccessDeniedHandler;
 import com.sahil.hospital.security.CustomUserDetailsService;
@@ -249,6 +251,115 @@ class PatientControllerTest {
         mockMvc.perform(post("/api/patients")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(objectMapper.writeValueAsString(invalidRequest)))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.success").value(false))
+            .andExpect(jsonPath("$.errorCode").value("VALIDATION_FAILED"));
+    }
+
+    @Test
+    @WithMockUser(username = "alice@example.com", roles = {"PATIENT"})
+    @DisplayName("20. Authenticated PATIENT can self-onboard via POST /api/patients/me -> 201 Created")
+    void testPatientCanSelfOnboardSuccess() throws Exception {
+        PatientOnboardingRequest onboardingRequest = PatientOnboardingRequest.builder()
+            .dateOfBirth(LocalDate.of(1990, 5, 15))
+            .gender(PatientGender.FEMALE)
+            .bloodGroup(BloodGroup.O_POSITIVE)
+            .phoneNumber("5551234567")
+            .address("123 Health Ave")
+            .emergencyContactName("Bob Smith")
+            .emergencyContactPhone("5559876543")
+            .build();
+
+        when(patientService.createCurrentPatientProfile(any(PatientOnboardingRequest.class)))
+            .thenReturn(patientResponse);
+
+        mockMvc.perform(post("/api/patients/me")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(onboardingRequest)))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.success").value(true))
+            .andExpect(jsonPath("$.data.id").value(1))
+            .andExpect(jsonPath("$.data.firstName").value("Alice"));
+    }
+
+    @Test
+    @WithMockUser(username = "doctor@example.com", roles = {"DOCTOR"})
+    @DisplayName("21. Non-PATIENT role (DOCTOR) cannot call POST /api/patients/me -> 403 Forbidden")
+    void testDoctorCannotSelfOnboardForbidden() throws Exception {
+        PatientOnboardingRequest onboardingRequest = PatientOnboardingRequest.builder()
+            .dateOfBirth(LocalDate.of(1990, 5, 15))
+            .gender(PatientGender.FEMALE)
+            .phoneNumber("5551234567")
+            .address("123 Health Ave")
+            .emergencyContactName("Bob Smith")
+            .emergencyContactPhone("5559876543")
+            .build();
+
+        mockMvc.perform(post("/api/patients/me")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(onboardingRequest)))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "admin@example.com", roles = {"ADMIN"})
+    @DisplayName("22. ADMIN role cannot call patient-only POST /api/patients/me -> 403 Forbidden")
+    void testAdminCannotSelfOnboardForbidden() throws Exception {
+        PatientOnboardingRequest onboardingRequest = PatientOnboardingRequest.builder()
+            .dateOfBirth(LocalDate.of(1990, 5, 15))
+            .gender(PatientGender.FEMALE)
+            .phoneNumber("5551234567")
+            .address("123 Health Ave")
+            .emergencyContactName("Bob Smith")
+            .emergencyContactPhone("5559876543")
+            .build();
+
+        mockMvc.perform(post("/api/patients/me")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(onboardingRequest)))
+            .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "alice@example.com", roles = {"PATIENT"})
+    @DisplayName("23. Duplicate patient self-onboarding returns 409 Conflict")
+    void testDuplicateSelfOnboardReturnsConflict() throws Exception {
+        PatientOnboardingRequest onboardingRequest = PatientOnboardingRequest.builder()
+            .dateOfBirth(LocalDate.of(1990, 5, 15))
+            .gender(PatientGender.FEMALE)
+            .phoneNumber("5551234567")
+            .address("123 Health Ave")
+            .emergencyContactName("Bob Smith")
+            .emergencyContactPhone("5559876543")
+            .build();
+
+        when(patientService.createCurrentPatientProfile(any(PatientOnboardingRequest.class)))
+            .thenThrow(new UserAlreadyExistsException("Patient profile already exists for user ID: 10"));
+
+        mockMvc.perform(post("/api/patients/me")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(onboardingRequest)))
+            .andExpect(status().isConflict())
+            .andExpect(jsonPath("$.success").value(false))
+            .andExpect(jsonPath("$.errorCode").value("CONFLICT"));
+    }
+
+    @Test
+    @WithMockUser(username = "alice@example.com", roles = {"PATIENT"})
+    @DisplayName("24. Invalid self-onboarding payload returns 400 Bad Request")
+    void testInvalidSelfOnboardValidationFailure() throws Exception {
+        PatientOnboardingRequest invalidOnboarding = PatientOnboardingRequest.builder()
+            .dateOfBirth(LocalDate.now().plusDays(1))
+            .gender(null)
+            .phoneNumber("")
+            .address("")
+            .emergencyContactName("")
+            .emergencyContactPhone("")
+            .build();
+
+        mockMvc.perform(post("/api/patients/me")
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(invalidOnboarding)))
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.success").value(false))
             .andExpect(jsonPath("$.errorCode").value("VALIDATION_FAILED"));

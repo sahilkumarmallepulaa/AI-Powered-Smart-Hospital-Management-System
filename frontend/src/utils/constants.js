@@ -5,6 +5,16 @@ export const API_ENDPOINTS = {
   REGISTER: '/auth/register',
   CURRENT_USER: '/users/me',
   HEALTH: '/v1/health',
+
+  PATIENTS: '/patients',
+  PATIENT_ME: '/patients/me',
+  DOCTORS: '/doctors',
+  APPOINTMENTS: '/appointments',
+  APPOINTMENTS_MY: '/appointments/my',
+  MEDICAL_RECORDS: '/medical-records',
+  MEDICAL_RECORDS_MY: '/medical-records/my',
+  SYMPTOM_ASSESSMENTS: '/symptom-assessments',
+  SYMPTOM_ASSESSMENTS_MY: '/symptom-assessments/my',
 };
 
 export const ROLES = {
@@ -21,6 +31,10 @@ export const ROUTES = {
   ADMIN_DASHBOARD: '/admin/dashboard',
   DOCTOR_DASHBOARD: '/doctor/dashboard',
   PATIENT_DASHBOARD: '/patient/dashboard',
+  PATIENT_PROFILE: '/patient/profile',
+  PATIENT_APPOINTMENTS: '/patient/appointments',
+  PATIENT_MEDICAL_RECORDS: '/patient/medical-records',
+  PATIENT_SYMPTOM_CHECKER: '/patient/symptom-checker',
   RECEPTIONIST_DASHBOARD: '/receptionist/dashboard',
   UNAUTHORIZED: '/unauthorized',
 };

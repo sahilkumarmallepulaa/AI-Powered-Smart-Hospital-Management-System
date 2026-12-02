@@ -2,6 +2,7 @@ package com.sahil.hospital.controller;
 
 import com.sahil.hospital.dto.ApiResponse;
 import com.sahil.hospital.dto.PatientCreateRequest;
+import com.sahil.hospital.dto.PatientOnboardingRequest;
 import com.sahil.hospital.dto.PatientResponse;
 import com.sahil.hospital.dto.PatientUpdateRequest;
 import com.sahil.hospital.service.PatientService;
@@ -45,6 +46,23 @@ public class PatientController {
     })
     public ResponseEntity<ApiResponse<PatientResponse>> createPatient(@Valid @RequestBody PatientCreateRequest request) {
         PatientResponse response = patientService.createPatient(request);
+        return ResponseEntity.status(HttpStatus.CREATED)
+            .body(ApiResponse.success("Patient profile created successfully", response));
+    }
+
+    @PostMapping("/me")
+    @PreAuthorize("hasRole('PATIENT')")
+    @Operation(summary = "Self-Onboard Authenticated Patient Profile", description = "Creates a clinical patient profile linked strictly to the currently authenticated PATIENT user.")
+    @ApiResponses(value = {
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "Patient profile created successfully", content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400", description = "Validation error", content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "401", description = "Unauthorized access", content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "403", description = "Forbidden - Patient role required", content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404", description = "Authenticated user not found", content = @Content(schema = @Schema(implementation = ApiResponse.class))),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409", description = "Conflict - Patient profile already exists", content = @Content(schema = @Schema(implementation = ApiResponse.class)))
+    })
+    public ResponseEntity<ApiResponse<PatientResponse>> createCurrentPatientProfile(@Valid @RequestBody PatientOnboardingRequest request) {
+        PatientResponse response = patientService.createCurrentPatientProfile(request);
         return ResponseEntity.status(HttpStatus.CREATED)
             .body(ApiResponse.success("Patient profile created successfully", response));
     }

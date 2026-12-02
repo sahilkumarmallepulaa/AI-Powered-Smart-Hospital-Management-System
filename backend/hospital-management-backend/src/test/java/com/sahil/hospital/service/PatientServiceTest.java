@@ -1,6 +1,7 @@
 package com.sahil.hospital.service;
 
 import com.sahil.hospital.dto.PatientCreateRequest;
+import com.sahil.hospital.dto.PatientOnboardingRequest;
 import com.sahil.hospital.dto.PatientResponse;
 import com.sahil.hospital.dto.PatientUpdateRequest;
 import com.sahil.hospital.entity.BloodGroup;
@@ -12,13 +13,17 @@ import com.sahil.hospital.exception.ResourceNotFoundException;
 import com.sahil.hospital.exception.UserAlreadyExistsException;
 import com.sahil.hospital.repository.PatientRepository;
 import com.sahil.hospital.repository.UserRepository;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -196,6 +201,11 @@ class PatientServiceTest {
         assertFalse(hasProperty(response.getClass(), "password"));
     }
 
+    @AfterEach
+    void tearDown() {
+        SecurityContextHolder.clearContext();
+    }
+
     private boolean hasProperty(Class<?> clazz, String propertyName) {
         try {
             clazz.getDeclaredField(propertyName);
@@ -203,5 +213,120 @@ class PatientServiceTest {
         } catch (NoSuchFieldException e) {
             return false;
         }
+    }
+
+    @Test
+    @DisplayName("8. Authenticated PATIENT can self-onboard clinical profile linked strictly to SecurityContext user")
+    void testSelfOnboardPatientProfileSuccess() {
+        Authentication auth = mock(Authentication.class);
+        when(auth.getName()).thenReturn("patient@example.com");
+        when(auth.isAuthenticated()).thenReturn(true);
+        SecurityContextHolder.getContext().setAuthentication(auth);
+
+        PatientOnboardingRequest onboardingRequest = PatientOnboardingRequest.builder()
+            .dateOfBirth(LocalDate.of(1990, 5, 15))
+            .gender(PatientGender.FEMALE)
+            .bloodGroup(BloodGroup.O_POSITIVE)
+            .phoneNumber("5551234567")
+            .address("123 Health Ave")
+            .emergencyContactName("Bob Smith")
+            .emergencyContactPhone("5559876543")
+            .build();
+
+        when(userRepository.findByEmail("patient@example.com")).thenReturn(Optional.of(user));
+        when(patientRepository.existsByUserId(10L)).thenReturn(false);
+        when(patientRepository.save(any(Patient.class))).thenReturn(patient);
+
+        PatientResponse response = patientService.createCurrentPatientProfile(onboardingRequest);
+
+        ArgumentCaptor<Patient> patientCaptor = ArgumentCaptor.forClass(Patient.class);
+        verify(patientRepository).save(patientCaptor.capture());
+        verify(patientRepository).flush();
+
+        assertEquals(user.getId(), patientCaptor.getValue().getUser().getId());
+        assertEquals(1L, response.getId());
+        assertEquals(10L, response.getUserId());
+    }
+
+    @Test
+    @DisplayName("9. Self-onboarding throws UserAlreadyExistsException when patient profile already exists")
+    void testSelfOnboardDuplicateProfileThrowsException() {
+        Authentication auth = mock(Authentication.class);
+        when(auth.getName()).thenReturn("patient@example.com");
+        when(auth.isAuthenticated()).thenReturn(true);
+        SecurityContextHolder.getContext().setAuthentication(auth);
+
+        PatientOnboardingRequest onboardingRequest = PatientOnboardingRequest.builder()
+            .dateOfBirth(LocalDate.of(1990, 5, 15))
+            .gender(PatientGender.FEMALE)
+            .phoneNumber("5551234567")
+            .address("123 Health Ave")
+            .emergencyContactName("Bob Smith")
+            .emergencyContactPhone("5559876543")
+            .build();
+
+        when(userRepository.findByEmail("patient@example.com")).thenReturn(Optional.of(user));
+        when(patientRepository.existsByUserId(10L)).thenReturn(true);
+
+        assertThrows(UserAlreadyExistsException.class,
+            () -> patientService.createCurrentPatientProfile(onboardingRequest));
+        verify(patientRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("10. Concurrent DB unique constraint violation during self-onboarding maps to UserAlreadyExistsException (409)")
+    void testSelfOnboardConcurrentUniqueConstraintViolationThrowsConflict() {
+        Authentication auth = mock(Authentication.class);
+        when(auth.getName()).thenReturn("patient@example.com");
+        when(auth.isAuthenticated()).thenReturn(true);
+        SecurityContextHolder.getContext().setAuthentication(auth);
+
+        PatientOnboardingRequest onboardingRequest = PatientOnboardingRequest.builder()
+            .dateOfBirth(LocalDate.of(1990, 5, 15))
+            .gender(PatientGender.FEMALE)
+            .phoneNumber("5551234567")
+            .address("123 Health Ave")
+            .emergencyContactName("Bob Smith")
+            .emergencyContactPhone("5559876543")
+            .build();
+
+        when(userRepository.findByEmail("patient@example.com")).thenReturn(Optional.of(user));
+        when(patientRepository.existsByUserId(10L)).thenReturn(false);
+        when(patientRepository.save(any(Patient.class))).thenReturn(patient);
+        doThrow(new DataIntegrityViolationException("Duplicate entry for patients.user_id"))
+            .when(patientRepository).flush();
+
+        assertThrows(UserAlreadyExistsException.class,
+            () -> patientService.createCurrentPatientProfile(onboardingRequest));
+    }
+
+    @Test
+    @DisplayName("11. Self-onboarding rejects non-PATIENT user role with AccessDeniedException")
+    void testSelfOnboardNonPatientRoleRejected() {
+        User doctorUser = User.builder()
+            .id(20L)
+            .email("doctor@example.com")
+            .role(Role.DOCTOR)
+            .build();
+
+        Authentication auth = mock(Authentication.class);
+        when(auth.getName()).thenReturn("doctor@example.com");
+        when(auth.isAuthenticated()).thenReturn(true);
+        SecurityContextHolder.getContext().setAuthentication(auth);
+
+        PatientOnboardingRequest onboardingRequest = PatientOnboardingRequest.builder()
+            .dateOfBirth(LocalDate.of(1990, 5, 15))
+            .gender(PatientGender.FEMALE)
+            .phoneNumber("5551234567")
+            .address("123 Health Ave")
+            .emergencyContactName("Bob Smith")
+            .emergencyContactPhone("5559876543")
+            .build();
+
+        when(userRepository.findByEmail("doctor@example.com")).thenReturn(Optional.of(doctorUser));
+
+        assertThrows(AccessDeniedException.class,
+            () -> patientService.createCurrentPatientProfile(onboardingRequest));
+        verify(patientRepository, never()).save(any());
     }
 }

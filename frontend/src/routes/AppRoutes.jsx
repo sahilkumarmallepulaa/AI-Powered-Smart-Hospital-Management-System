@@ -12,6 +12,10 @@ import AdminDashboard from '../pages/dashboards/AdminDashboard.jsx';
 import DoctorDashboard from '../pages/dashboards/DoctorDashboard.jsx';
 import PatientDashboard from '../pages/dashboards/PatientDashboard.jsx';
 import ReceptionistDashboard from '../pages/dashboards/ReceptionistDashboard.jsx';
+import PatientProfilePage from '../pages/patient/PatientProfilePage.jsx';
+import PatientAppointmentsPage from '../pages/patient/PatientAppointmentsPage.jsx';
+import PatientMedicalRecordsPage from '../pages/patient/PatientMedicalRecordsPage.jsx';
+import PatientSymptomCheckerPage from '../pages/patient/PatientSymptomCheckerPage.jsx';
 import UnauthorizedPage from '../pages/UnauthorizedPage.jsx';
 import NotFoundPage from '../pages/NotFoundPage.jsx';
 
@@ -68,6 +72,10 @@ export function AppRoutes() {
       <Route element={<ProtectedRoute allowedRoles={[ROLES.PATIENT]} />}>
         <Route element={<DashboardLayout />}>
           <Route path={ROUTES.PATIENT_DASHBOARD} element={<PatientDashboard />} />
+          <Route path={ROUTES.PATIENT_PROFILE} element={<PatientProfilePage />} />
+          <Route path={ROUTES.PATIENT_APPOINTMENTS} element={<PatientAppointmentsPage />} />
+          <Route path={ROUTES.PATIENT_MEDICAL_RECORDS} element={<PatientMedicalRecordsPage />} />
+          <Route path={ROUTES.PATIENT_SYMPTOM_CHECKER} element={<PatientSymptomCheckerPage />} />
         </Route>
       </Route>
 

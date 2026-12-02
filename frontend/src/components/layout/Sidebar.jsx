@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   Stethoscope,
   UserCheck,
+  UserCircle,
   Users,
   X,
 } from 'lucide-react';
@@ -31,9 +32,10 @@ const ROLE_MENU_ITEMS = {
   ],
   [ROLES.PATIENT]: [
     { label: 'Patient Overview', to: ROUTES.PATIENT_DASHBOARD, icon: LayoutDashboard },
-    { label: 'Appointments', to: ROUTES.PATIENT_DASHBOARD, icon: Calendar, tag: 'Next', disabled: true },
-    { label: 'My Medical Records', to: ROUTES.PATIENT_DASHBOARD, icon: FileText, tag: 'Next', disabled: true },
-    { label: 'Symptom Checker', to: ROUTES.PATIENT_DASHBOARD, icon: HeartPulse, tag: 'Next', disabled: true },
+    { label: 'My Profile', to: ROUTES.PATIENT_PROFILE, icon: UserCircle },
+    { label: 'Appointments', to: ROUTES.PATIENT_APPOINTMENTS, icon: Calendar },
+    { label: 'My Medical Records', to: ROUTES.PATIENT_MEDICAL_RECORDS, icon: FileText },
+    { label: 'Symptom Checker', to: ROUTES.PATIENT_SYMPTOM_CHECKER, icon: HeartPulse },
   ],
   [ROLES.RECEPTIONIST]: [
     { label: 'Front Desk Overview', to: ROUTES.RECEPTIONIST_DASHBOARD, icon: LayoutDashboard },
